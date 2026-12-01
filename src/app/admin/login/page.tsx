@@ -10,16 +10,14 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  Sparkles,
-  KeyRound,
 } from 'lucide-react';
 import Link from 'next/link';
 
 export default function AdminLoginPage() {
   const router = useRouter();
 
-  const [userId, setUserId] = useState('alharam_admin');
-  const [password, setPassword] = useState('AlHaram@2026');
+  const [userId, setUserId] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [captchaInput, setCaptchaInput] = useState('');
   const [captchaSvg, setCaptchaSvg] = useState('');
@@ -83,12 +81,6 @@ export default function AdminLoginPage() {
     }
   };
 
-  const handleQuickFill = () => {
-    setUserId('alharam_admin');
-    setPassword('AlHaram@2026');
-    setError('');
-  };
-
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-3 sm:p-6 overflow-y-auto relative selection:bg-brand-600 selection:text-white">
       {/* Background ambient gradient glow */}
@@ -118,24 +110,6 @@ export default function AdminLoginPage() {
           </p>
         </div>
 
-        {/* Quick Demo Credentials Info Pill */}
-        <div className="p-3 bg-brand-950/40 border border-brand-800/60 rounded-2xl flex items-center justify-between text-xs text-brand-200">
-          <div className="flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-brand-400 shrink-0" />
-            <div className="text-[11px]">
-              <span className="font-bold text-white">Default Admin:</span>
-              <p className="text-slate-400">alharam_admin &bull; AlHaram@2026</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleQuickFill}
-            className="text-[10px] uppercase font-bold bg-brand-600/40 hover:bg-brand-600 text-white px-2.5 py-1 rounded-lg border border-brand-500/50 transition shrink-0"
-          >
-            Auto-Fill
-          </button>
-        </div>
-
         {/* Error Alert */}
         {error && (
           <div className="p-3 bg-red-950/60 border border-red-800/80 text-red-200 rounded-xl text-xs flex items-center gap-2">
@@ -157,7 +131,7 @@ export default function AdminLoginPage() {
                 type="text"
                 required
                 autoComplete="username"
-                placeholder="alharam_admin or admin"
+                placeholder="Enter User ID or Username"
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
                 className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition"
@@ -176,7 +150,7 @@ export default function AdminLoginPage() {
                 type={showPassword ? 'text' : 'password'}
                 required
                 autoComplete="current-password"
-                placeholder="AlHaram@2026"
+                placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full pl-10 pr-10 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition"

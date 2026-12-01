@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Search,
   Edit2,
@@ -18,6 +19,10 @@ import {
   ShoppingBag,
   Percent,
   CheckCircle,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
+  Shirt,
   Tag,
   Layers,
   ArrowRight,
@@ -36,6 +41,7 @@ interface RateItem {
   dryCleanRate: number;
   steamIronRate?: number;
   rateRangeText?: string;
+  isPriceRange?: boolean;
   unit: string;
 }
 
@@ -76,13 +82,36 @@ export default function CounterManagementPage() {
   const [savingItemId, setSavingItemId] = useState<string | null>(null);
   const [savedSuccessId, setSavedSuccessId] = useState<string | null>(null);
   const [showNewGarmentModal, setShowNewGarmentModal] = useState(false);
+  const [newGarmentSubmitting, setNewGarmentSubmitting] = useState(false);
+  const [newGarmentError, setNewGarmentError] = useState('');
+  const [addedGarmentSuccess, setAddedGarmentSuccess] = useState<RateItem | null>(null);
+  const [toast, setToast] = useState<{
+    type: 'success' | 'error' | 'info';
+    message: string;
+  } | null>(null);
+  const [mounted, setMounted] = useState(false);
 
-  useBodyScrollLock(showNewGarmentModal);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
+    setToast({ message, type });
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  useBodyScrollLock(showNewGarmentModal || Boolean(addedGarmentSuccess));
   const [newGarment, setNewGarment] = useState({
     name: '',
     category: 'mens',
     dryCleanRate: 100,
     steamIronRate: 30,
+    isPriceRange: false,
     unit: 'piece',
   });
 
@@ -132,21 +161,21 @@ export default function CounterManagementPage() {
           prev.map((i) =>
             i._id === item._id
               ? {
-                  ...i,
-                  dryCleanRate: current.dryCleanRate,
-                  steamIronRate: current.steamIronRate,
-                  unit: current.unit,
-                }
+                ...i,
+                dryCleanRate: current.dryCleanRate,
+                steamIronRate: current.steamIronRate,
+                unit: current.unit,
+              }
               : i
           )
         );
         setSavedSuccessId(item._id);
         setTimeout(() => setSavedSuccessId(null), 2500);
       } else {
-        alert(data.message || 'Failed to update rate');
+        showToast(data.message || 'Failed to update rate', 'error');
       }
     } catch {
-      alert('Network error saving rate');
+      showToast('Network error saving rate', 'error');
     } finally {
       setSavingItemId(null);
     }
@@ -155,9 +184,12 @@ export default function CounterManagementPage() {
   const handleCreateGarment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newGarment.name.trim()) {
-      alert('Please enter a garment name');
+      setNewGarmentError('Please enter a garment name');
       return;
     }
+
+    setNewGarmentSubmitting(true);
+    setNewGarmentError('');
 
     try {
       const res = await fetch('/api/services', {
@@ -175,14 +207,17 @@ export default function CounterManagementPage() {
           category: 'mens',
           dryCleanRate: 100,
           steamIronRate: 30,
+          isPriceRange: false,
           unit: 'piece',
         });
-        alert(`Garment "${data.item.name}" added to catalog!`);
+        setAddedGarmentSuccess(data.item);
       } else {
-        alert(data.message || 'Failed to create garment');
+        setNewGarmentError(data.message || 'Failed to create garment');
       }
     } catch {
-      alert('Failed to connect to server');
+      setNewGarmentError('Failed to connect to server. Please try again.');
+    } finally {
+      setNewGarmentSubmitting(false);
     }
   };
 
@@ -351,9 +386,9 @@ export default function CounterManagementPage() {
         idx !== itemIndex
           ? item
           : {
-              ...item,
-              inspectionImages: (item.inspectionImages || []).filter((_, i) => i !== imageIndex),
-            }
+            ...item,
+            inspectionImages: (item.inspectionImages || []).filter((_, i) => i !== imageIndex),
+          }
       )
     );
   };
@@ -372,12 +407,12 @@ export default function CounterManagementPage() {
       const signData = await signRes.json();
 
       if (signRes.status === 401 || signRes.status === 403) {
-        alert('Please sign in with Store Staff or Admin credentials to attach garment photos.');
+        showToast('Please sign in with Store Staff or Admin credentials to attach garment photos.', 'error');
         return;
       }
 
       if (!signData.success) {
-        alert('Could not authenticate Cloudinary signature.');
+        showToast('Could not authenticate Cloudinary signature.', 'error');
         return;
       }
 
@@ -409,11 +444,11 @@ export default function CounterManagementPage() {
           return copy;
         });
       } else {
-        alert('Cloudinary upload failed.');
+        showToast('Cloudinary upload failed.', 'error');
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Upload failed';
-      alert(`Error compressing/uploading photo: ${msg}`);
+      showToast(`Error compressing/uploading photo: ${msg}`, 'error');
     } finally {
       setUploadingImageIndex(null);
     }
@@ -444,7 +479,7 @@ export default function CounterManagementPage() {
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0) {
-      alert('Please add at least one garment to the order');
+      showToast('Please add at least one garment to the order', 'error');
       return;
     }
 
@@ -619,22 +654,20 @@ export default function CounterManagementPage() {
                 <button
                   type="button"
                   onClick={() => setCatalogMode('pos')}
-                  className={`px-3 py-1.5 rounded-lg transition ${
-                    catalogMode === 'pos'
+                  className={`px-3 py-1.5 rounded-lg transition ${catalogMode === 'pos'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-500 hover:text-slate-900'
-                  }`}
+                    }`}
                 >
                   🛒 Add to Bill
                 </button>
                 <button
                   type="button"
                   onClick={() => setCatalogMode('edit')}
-                  className={`px-3 py-1.5 rounded-lg transition ${
-                    catalogMode === 'edit'
+                  className={`px-3 py-1.5 rounded-lg transition ${catalogMode === 'edit'
                       ? 'bg-brand-600 text-white shadow-xs'
                       : 'text-slate-500 hover:text-slate-900'
-                  }`}
+                    }`}
                 >
                   ✏️ Edit Rates
                 </button>
@@ -678,11 +711,10 @@ export default function CounterManagementPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setCatalogCategory(tab.id as typeof catalogCategory)}
-                  className={`text-[11px] font-bold px-3 py-1.5 rounded-lg transition ${
-                    catalogCategory === tab.id
+                  className={`text-[11px] font-bold px-3 py-1.5 rounded-lg transition ${catalogCategory === tab.id
                       ? 'bg-slate-900 text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
+                    }`}
                 >
                   {tab.label}
                 </button>
@@ -764,11 +796,10 @@ export default function CounterManagementPage() {
                         type="button"
                         onClick={() => handleSaveRate(item)}
                         disabled={savingItemId === item._id}
-                        className={`px-3 py-1 rounded-xl text-xs font-bold flex items-center gap-1 transition ${
-                          savedSuccessId === item._id
+                        className={`px-3 py-1 rounded-xl text-xs font-bold flex items-center gap-1 transition ${savedSuccessId === item._id
                             ? 'bg-emerald-600 text-white'
                             : 'bg-brand-600 hover:bg-brand-700 text-white shadow-xs'
-                        }`}
+                          }`}
                       >
                         {savingItemId === item._id ? (
                           <span>Saving...</span>
@@ -1110,11 +1141,10 @@ export default function CounterManagementPage() {
                       setPaymentPlan('full');
                       setPaidAmount(grandTotal);
                     }}
-                    className={`py-2 px-2.5 rounded-xl border text-left transition cursor-pointer ${
-                      paymentPlan === 'full'
+                    className={`py-2 px-2.5 rounded-xl border text-left transition cursor-pointer ${paymentPlan === 'full'
                         ? 'bg-emerald-50 border-emerald-400 text-emerald-900 ring-1 ring-emerald-400'
                         : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                    }`}
+                      }`}
                   >
                     <p className="text-[10px] font-extrabold uppercase">Full Payment</p>
                     <p className="text-xs font-black">₹{grandTotal}</p>
@@ -1125,11 +1155,10 @@ export default function CounterManagementPage() {
                       setPaymentPlan('custom');
                       setPaidAmount(0);
                     }}
-                    className={`py-2 px-2.5 rounded-xl border text-left transition cursor-pointer ${
-                      paymentPlan === 'custom'
+                    className={`py-2 px-2.5 rounded-xl border text-left transition cursor-pointer ${paymentPlan === 'custom'
                         ? 'bg-brand-50 border-brand-400 text-brand-900 ring-1 ring-brand-400'
                         : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                    }`}
+                      }`}
                   >
                     <p className="text-[10px] font-extrabold uppercase">Custom / Pay Later</p>
                     <p className="text-xs font-black">₹0 to ₹{grandTotal}</p>
@@ -1200,37 +1229,63 @@ export default function CounterManagementPage() {
         </form>
       </div>
       {/* Add New Garment to Catalog Modal */}
-      {showNewGarmentModal && (
-        <div className="fixed inset-0 overflow-hidden overscroll-none bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-200">
+      {mounted && showNewGarmentModal && createPortal(
+        <div
+          className="fixed inset-0 overflow-hidden overscroll-none bg-slate-950/75 backdrop-blur-sm z-[99999] flex items-center justify-center p-4 animate-in fade-in duration-200"
+          onClick={() => {
+            if (!newGarmentSubmitting) setShowNewGarmentModal(false);
+          }}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-in zoom-in-95 duration-200 relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand-600 via-indigo-600 to-sky-500" />
+
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center">
-                  <Plus className="w-4 h-4" />
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center shadow-xs">
+                  <Plus className="w-5 h-5" />
                 </div>
-                <h3 className="font-extrabold text-slate-900 text-base">Add New Garment to Catalog</h3>
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-base leading-tight">
+                    Add New Garment
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Register a new clothing or household article in tariff
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
+                disabled={newGarmentSubmitting}
                 onClick={() => setShowNewGarmentModal(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition cursor-pointer text-sm font-bold"
               >
-                <X className="w-5 h-5" />
+                ✕
               </button>
             </div>
 
-            <form onSubmit={handleCreateGarment} className="space-y-3 text-xs">
+            {newGarmentError && (
+              <div className="bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-2xl flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+                <span>{newGarmentError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCreateGarment} className="space-y-3.5 text-xs">
               <div>
                 <label className="block font-bold text-slate-700 uppercase text-[10px] mb-1">
-                  Garment Name *
+                  Garment / Item Name *
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Silk Designer Saree / Woolen Blazer"
+                  autoFocus
+                  placeholder="e.g. Silk Designer Saree / Woolen Blazer / Sherwani"
                   value={newGarment.name}
                   onChange={(e) => setNewGarment({ ...newGarment, name: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-brand-500 focus:border-brand-500 focus:outline-hidden transition"
                 />
               </div>
 
@@ -1241,11 +1296,16 @@ export default function CounterManagementPage() {
                   </label>
                   <select
                     value={newGarment.category}
-                    onChange={(e) => setNewGarment({ ...newGarment, category: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold focus:outline-hidden"
+                    onChange={(e) =>
+                      setNewGarment({
+                        ...newGarment,
+                        category: e.target.value as 'mens' | 'womens' | 'home' | 'laundry',
+                      })
+                    }
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-brand-500 focus:outline-hidden cursor-pointer"
                   >
-                    <option value="mens">Men&apos;s</option>
-                    <option value="womens">Women&apos;s</option>
+                    <option value="mens">Men&apos;s Wear</option>
+                    <option value="womens">Women&apos;s Wear</option>
                     <option value="home">Home &amp; Furnishing</option>
                     <option value="laundry">Laundry</option>
                   </select>
@@ -1258,9 +1318,9 @@ export default function CounterManagementPage() {
                   <select
                     value={newGarment.unit}
                     onChange={(e) => setNewGarment({ ...newGarment, unit: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold focus:outline-hidden"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-brand-500 focus:outline-hidden cursor-pointer"
                   >
-                    <option value="piece">Piece</option>
+                    <option value="piece">Piece (pc)</option>
                     <option value="pair">Pair</option>
                     <option value="per panel">Per Panel</option>
                     <option value="per sq ft">Per Sq. Ft.</option>
@@ -1269,57 +1329,218 @@ export default function CounterManagementPage() {
                 </div>
               </div>
 
+              {/* Specialty Range Option */}
+              <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-3 flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  id="counterIsPriceRange"
+                  checked={newGarment.isPriceRange}
+                  onChange={(e) => setNewGarment({ ...newGarment, isPriceRange: e.target.checked })}
+                  className="mt-0.5 rounded text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
+                />
+                <label htmlFor="counterIsPriceRange" className="text-xs text-amber-950 font-medium cursor-pointer">
+                  <span className="font-extrabold block text-amber-900 text-[11px] uppercase tracking-wide">
+                    Specialty Range / Quote on Inspection
+                  </span>
+                  <span className="text-[10px] text-amber-800 leading-tight block mt-0.5">
+                    Check if exact rate depends on fabric inspection. Bill shows &quot;Owner will connect&quot; until owner confirms price.
+                  </span>
+                </label>
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 uppercase text-[10px] mb-1">
                     Dry Clean Rate (₹) *
                   </label>
-                  <input
-                    type="number"
-                    min="0"
-                    required
-                    value={newGarment.dryCleanRate}
-                    onChange={(e) =>
-                      setNewGarment({ ...newGarment, dryCleanRate: Number(e.target.value) || 0 })
-                    }
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
-                  />
+                  <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-500 focus-within:border-brand-500">
+                    <span className="text-slate-400 font-bold text-xs">₹</span>
+                    <input
+                      type="number"
+                      min="0"
+                      required
+                      value={newGarment.dryCleanRate}
+                      onChange={(e) =>
+                        setNewGarment({ ...newGarment, dryCleanRate: Number(e.target.value) || 0 })
+                      }
+                      className="w-full bg-transparent font-extrabold text-slate-900 focus:outline-hidden"
+                    />
+                  </div>
                 </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 uppercase text-[10px] mb-1">
                     Steam Press Rate (₹)
                   </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={newGarment.steamIronRate}
-                    onChange={(e) =>
-                      setNewGarment({ ...newGarment, steamIronRate: Number(e.target.value) || 0 })
-                    }
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
-                  />
+                  <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-500 focus-within:border-brand-500">
+                    <span className="text-slate-400 font-bold text-xs">₹</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={newGarment.steamIronRate}
+                      onChange={(e) =>
+                        setNewGarment({ ...newGarment, steamIronRate: Number(e.target.value) || 0 })
+                      }
+                      className="w-full bg-transparent font-extrabold text-slate-900 focus:outline-hidden"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={newGarmentSubmitting}
                   onClick={() => setShowNewGarmentModal(false)}
-                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold"
+                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold text-xs transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold shadow-md shadow-brand-900/20"
+                  disabled={newGarmentSubmitting}
+                  className="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-98 disabled:opacity-50 text-white font-extrabold text-xs shadow-md shadow-brand-900/20 transition flex items-center gap-1.5 cursor-pointer"
                 >
-                  Add to Catalog
+                  {newGarmentSubmitting ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Adding to Catalog...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4" />
+                      <span>Add to Catalog</span>
+                    </>
+                  )}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Beautiful Custom Success Popup */}
+      {mounted && addedGarmentSuccess && createPortal(
+        <div
+          className="fixed inset-0 z-[99999] overflow-hidden overscroll-none bg-slate-950/75 backdrop-blur-sm p-4 flex items-center justify-center animate-in fade-in duration-200"
+          onClick={() => setAddedGarmentSuccess(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border border-slate-200 space-y-4 animate-in zoom-in-95 duration-200 relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-brand-500" />
+
+            <div className="pt-2">
+              <div className="w-16 h-16 rounded-3xl bg-emerald-50 border-2 border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto shadow-sm">
+                <CheckCircle2 className="w-9 h-9" />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-[10px] uppercase font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 tracking-wider">
+                Added to Catalog
+              </span>
+              <h3 className="font-black text-slate-900 text-lg leading-tight pt-1">
+                {addedGarmentSuccess.name}
+              </h3>
+              <p className="text-xs text-slate-500">
+                Registered in store tariff under{' '}
+                <span className="font-semibold text-slate-700 capitalize">
+                  {addedGarmentSuccess.category === 'mens'
+                    ? "Men's Wear"
+                    : addedGarmentSuccess.category === 'womens'
+                      ? "Women's Wear"
+                      : addedGarmentSuccess.category === 'home'
+                        ? 'Home Furnishing'
+                        : 'Laundry'}
+                </span>
+              </p>
+            </div>
+
+            {/* Quick Tariff Summary Card */}
+            <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-3 text-xs space-y-1.5 text-left">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 font-medium">Dry Clean Rate:</span>
+                <span className="font-black text-slate-900 text-sm">
+                  ₹{addedGarmentSuccess.dryCleanRate}
+                  <span className="text-[10px] text-slate-400 font-normal"> / {addedGarmentSuccess.unit}</span>
+                </span>
+              </div>
+              {addedGarmentSuccess.steamIronRate !== undefined && addedGarmentSuccess.steamIronRate > 0 && (
+                <div className="flex items-center justify-between border-t border-slate-200/60 pt-1.5">
+                  <span className="text-slate-500 font-medium">Steam Press Rate:</span>
+                  <span className="font-black text-slate-900 text-sm">
+                    ₹{addedGarmentSuccess.steamIronRate}
+                    <span className="text-[10px] text-slate-400 font-normal"> / {addedGarmentSuccess.unit}</span>
+                  </span>
+                </div>
+              )}
+              {addedGarmentSuccess.isPriceRange && (
+                <div className="border-t border-amber-200/60 pt-1.5 text-[11px] text-amber-900 font-semibold bg-amber-50/80 -mx-3 -mb-3 p-2 rounded-b-2xl">
+                  🏷️ Specialty Range (Quote on Physical Inspection)
+                </div>
+              )}
+            </div>
+
+            {/* Action Buttons */}
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  handleAddItem(addedGarmentSuccess, 'dry_clean');
+                  setAddedGarmentSuccess(null);
+                  showToast(`Added 1× "${addedGarmentSuccess.name}" (Dry Clean) to current bill`);
+                }}
+                className="w-full bg-brand-600 hover:bg-brand-700 active:scale-98 text-white font-extrabold text-xs py-3 rounded-2xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>+ Add to Current Bill (DC)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAddedGarmentSuccess(null)}
+                className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2.5 rounded-2xl transition cursor-pointer"
+              >
+                Done (Back to Counter)
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Floating Toast Notification */}
+      {mounted && toast && createPortal(
+        <div className="fixed top-5 right-5 z-[99999] max-w-sm animate-in slide-in-from-top-3 fade-in duration-200">
+          <div
+            className={`px-4 py-3 rounded-2xl shadow-2xl border flex items-center gap-2.5 text-xs font-bold ${toast.type === 'error'
+                ? 'bg-red-900/95 text-white border-red-700 shadow-red-950/20'
+                : toast.type === 'info'
+                  ? 'bg-slate-900/95 text-white border-slate-700'
+                  : 'bg-emerald-900/95 text-white border-emerald-700 shadow-emerald-950/20'
+              }`}
+          >
+            {toast.type === 'error' ? (
+              <AlertCircle className="w-4 h-4 text-red-300 shrink-0" />
+            ) : toast.type === 'info' ? (
+              <Sparkles className="w-4 h-4 text-sky-300 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+            )}
+            <span className="flex-1 leading-snug">{toast.message}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="p-1 hover:bg-white/20 rounded-lg text-white/70 hover:text-white transition cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

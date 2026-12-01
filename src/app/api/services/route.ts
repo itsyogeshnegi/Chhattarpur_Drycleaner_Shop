@@ -62,7 +62,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
-    if (!user || user.role !== 'admin') {
+    if (!user || !['admin', 'counter_staff'].includes(user.role)) {
       return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 403 });
     }
 
@@ -80,6 +80,7 @@ export async function POST(req: NextRequest) {
       ...(typeof body.unit === 'string' && body.unit.trim()
         ? { unit: body.unit.trim() }
         : {}),
+      ...(body.isPriceRange !== undefined && { isPriceRange: Boolean(body.isPriceRange) }),
       ...(body.popular !== undefined && { popular: Boolean(body.popular) }),
       ...(body.isActive !== undefined && { isActive: Boolean(body.isActive) }),
     });

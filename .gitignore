@@ -19,6 +19,8 @@ node_modules/
 .env.test.local
 .env.production.local
 !.env.example
+ADMIN_CREDENTIALS.md
+ADMIN_CREDENTIALS.txt
 
 # Debug logs
 npm-debug.log*

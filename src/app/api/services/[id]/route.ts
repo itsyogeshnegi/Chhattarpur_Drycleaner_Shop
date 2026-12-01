@@ -12,7 +12,7 @@ export async function PUT(
 ) {
   try {
     const user = await getCurrentUser();
-    if (!user || user.role !== 'admin') {
+    if (!user || !['admin', 'counter_staff'].includes(user.role)) {
       return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 403 });
     }
 
@@ -35,6 +35,7 @@ export async function PUT(
           ...(body.steamIronRate !== undefined && { steamIronRate: Number(body.steamIronRate) }),
           ...(body.unit !== undefined && { unit: body.unit.trim() }),
           ...(body.rateRangeText !== undefined && { rateRangeText: body.rateRangeText.trim() }),
+          ...(body.isPriceRange !== undefined && { isPriceRange: Boolean(body.isPriceRange) }),
           ...(body.isActive !== undefined && { isActive: Boolean(body.isActive) }),
           ...(body.popular !== undefined && { popular: Boolean(body.popular) }),
         },
